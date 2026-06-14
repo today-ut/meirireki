@@ -1,1 +1,640 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>利益の通信簿 — プライスター売上分析</title>
+<style>
+  :root{
+    --ink:#1B2030; --ink-soft:#515B6E; --ink-faint:#8A93A3;
+    --mist:#EBEEF2; --card:#FFFFFF; --line:#DCE1E8; --line-soft:#EEF1F5;
+    --brass:#BE8A2C; --brass-deep:#876214; --brass-wash:#F6EEDC;
+    --steel:#3D6A8C; --steel-wash:#E7EEF4;
+    --clay:#B0463A; --clay-wash:#F6E4E2;
+    --sage:#557B62;
+    --shadow:0 1px 2px rgba(27,32,48,.04),0 8px 24px rgba(27,32,48,.06);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    background:var(--mist); color:var(--ink);
+    font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",-apple-system,"Segoe UI",system-ui,sans-serif;
+    line-height:1.6; padding:24px 16px 80px; -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:980px;margin:0 auto}
+  .num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
+  .mast{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-bottom:4px}
+  .mast .mark{font-size:12px;letter-spacing:.22em;color:var(--brass-deep);font-weight:700}
+  .mast h1{font-family:"Noto Serif JP",serif;font-weight:600;font-size:30px;letter-spacing:.01em;line-height:1.15}
+  .sub{color:var(--ink-soft);font-size:14px;margin:6px 0 26px;max-width:62ch}
+  .drop{background:var(--card);border:1.5px dashed var(--line);border-radius:16px;
+    padding:44px 28px;text-align:center;cursor:pointer;transition:.18s;box-shadow:var(--shadow)}
+  .drop:hover,.drop.over{border-color:var(--brass);background:var(--brass-wash)}
+  .drop .big{font-family:"Noto Serif JP",serif;font-size:21px;margin-bottom:8px}
+  .drop .small{color:var(--ink-soft);font-size:13.5px}
+  .drop .btn{display:inline-block;margin-top:18px;background:var(--ink);color:#fff;padding:11px 22px;border-radius:9px;font-size:14px;font-weight:600}
+  .err{color:var(--clay);font-size:13.5px;margin-top:14px;display:none}
+  #file,#impfile{display:none}
+  .verdict{background:var(--ink);color:#fff;border-radius:18px;padding:30px 30px 26px;margin:8px 0 22px;box-shadow:var(--shadow)}
+  .verdict .eyebrow{font-size:11.5px;letter-spacing:.2em;color:var(--brass);font-weight:700;text-transform:uppercase}
+  .verdict h2{font-family:"Noto Serif JP",serif;font-weight:500;font-size:25px;line-height:1.4;margin:10px 0 0}
+  .verdict h2 b{color:var(--brass);font-weight:700}
+  .verdict .period{margin-top:14px;font-size:13px;color:#AEB6C6;font-variant-numeric:tabular-nums}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border-radius:14px;overflow:hidden;margin-bottom:24px;box-shadow:var(--shadow)}
+  .kpi{background:var(--card);padding:16px 16px 14px}
+  .kpi .k{font-size:11.5px;color:var(--ink-faint)}
+  .kpi .v{font-size:23px;font-weight:700;margin-top:3px;letter-spacing:-.01em}
+  .kpi .v.sm{font-size:18px}
+  .kpi .d{font-size:11.5px;margin-top:3px;font-weight:600}
+  .kpi.alert .v{color:var(--clay)}
+  .up{color:var(--sage)}.down{color:var(--clay)}.flat{color:var(--ink-faint)}
+  section{background:var(--card);border-radius:16px;padding:24px 24px 22px;margin-bottom:18px;box-shadow:var(--shadow)}
+  .shead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:4px;flex-wrap:wrap}
+  .shead h3{font-family:"Noto Serif JP",serif;font-weight:600;font-size:19px}
+  .shead .note{font-size:12.5px;color:var(--ink-faint)}
+  .lead{font-size:13.5px;color:var(--ink-soft);margin:6px 0 18px;max-width:64ch}
+  .lead b{color:var(--ink)}
+  .legend{display:flex;gap:18px;flex-wrap:wrap;font-size:12px;color:var(--ink-soft);margin-top:10px}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th,td{text-align:right;padding:9px 8px;border-bottom:1px solid var(--line-soft);white-space:nowrap}
+  th{font-size:11.5px;color:var(--ink-faint);font-weight:600}
+  td.name,th.name{text-align:left;white-space:normal;max-width:330px;font-weight:500}
+  tr:last-child td{border-bottom:none}
+  .rank{color:var(--brass-deep);font-weight:700;font-variant-numeric:tabular-nums}
+  .pos{color:var(--sage);font-weight:700}.neg{color:var(--clay);font-weight:700}
+  .pill{display:inline-block;font-size:11px;padding:2px 8px;border-radius:20px;font-weight:600}
+  .pill.fbm{background:var(--steel-wash);color:var(--steel)}
+  .pill.fba{background:var(--brass-wash);color:var(--brass-deep)}
+  .pill.mp{background:var(--line-soft);color:var(--ink-soft)}
+  .pill.rep{background:#E7F0EA;color:var(--sage);margin-left:6px}
+  .barrow{display:grid;grid-template-columns:64px 1fr 92px;align-items:center;gap:12px;padding:7px 0}
+  .barrow .lbl{font-size:12.5px;color:var(--ink-soft);font-variant-numeric:tabular-nums}
+  .barrow .track{background:var(--line-soft);border-radius:6px;height:18px;overflow:hidden}
+  .barrow .fill{height:100%;border-radius:6px;background:var(--brass)}
+  .barrow .amt{text-align:right;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+  .twocol{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  .mini{font-size:12px;color:var(--ink-faint);margin-top:2px}
+  .ctrls{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  .ctrls button{font:inherit;font-size:12.5px;font-weight:600;border:1px solid var(--line);background:var(--card);
+    color:var(--ink-soft);padding:7px 13px;border-radius:8px;cursor:pointer}
+  .ctrls button:hover{border-color:var(--brass);color:var(--brass-deep)}
+  .ctrls button.danger:hover{border-color:var(--clay);color:var(--clay)}
+  .chg{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:6px}
+  .chg .box{background:var(--line-soft);border-radius:10px;padding:13px 14px}
+  .chg .box h4{font-size:12px;color:var(--ink-faint);font-weight:700;margin-bottom:7px}
+  .chg .item{font-size:13px;padding:3px 0;display:flex;justify-content:space-between;gap:10px}
+  .chg .item span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .foot{font-size:12px;color:var(--ink-faint);text-align:center;margin-top:30px;line-height:1.8}
+  .foot b{color:var(--ink-soft)}
+  @media(max-width:680px){
+    body{padding:18px 12px 60px}
+    .kpis{grid-template-columns:repeat(2,1fr)}
+    .mast h1{font-size:25px}.verdict h2{font-size:21px}
+    .twocol,.chg{grid-template-columns:1fr}
+    td.name,th.name{max-width:170px}
+    .barrow{grid-template-columns:52px 1fr 78px;gap:8px}
+  }
+  @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="mast"><span class="mark">PRICETAR &nbsp;/&nbsp; 売上分析</span></div>
+  <div class="mast"><h1>利益の通信簿</h1></div>
+  <p class="sub">プライスターの「売れたものリスト」CSVを読み込むと、利益の出どころ・稼ぎ頭・推移を自動で出します。読み込むたびに記録され、前回からの変化も追えます。データはこの画面の中だけで処理され、外部には一切送信されません。</p>
 
+  <div id="drop" class="drop" tabindex="0" role="button" aria-label="CSVを読み込む">
+    <div class="big">売れたものリストCSVをここに置く</div>
+    <div class="small">プライスター → 売れたものをみる → CSVダウンロード で出したファイル</div>
+    <span class="btn">ファイルを選ぶ</span>
+    <div class="err" id="err"></div>
+  </div>
+  <input type="file" id="file" accept=".csv,text/csv">
+  <input type="file" id="impfile" accept=".json,application/json">
+
+  <div id="report" style="display:none"></div>
+  <p class="foot" id="foot" style="display:none">
+    <b>使い方</b>：毎月CSVを落として、このページに置くだけ。読み込むたびに履歴に追加されます。<br>
+    すべてブラウザ内で計算しています。ファイルは保存も送信もされません。
+  </p>
+</div>
+
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const yen=n=>"¥"+Math.round(n).toLocaleString("ja-JP");
+const yenShort=n=>{const a=Math.abs(n);const s=n<0?"-":"";if(a>=1e8)return s+"¥"+(a/1e8).toFixed(2)+"億";if(a>=1e4)return s+"¥"+Math.round(a/1e4).toLocaleString()+"万";return s+"¥"+Math.round(a).toLocaleString();};
+const pct=n=>(n>=0?"":"-")+Math.abs(n).toFixed(1)+"%";
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+/* ---------- storage (guarded; works in real browser, no-op if blocked) ---------- */
+const HKEY="rieki_tsushinbo_history_v1";
+let STORAGE_OK=true;
+function loadHist(){ try{const r=localStorage.getItem(HKEY);return r?JSON.parse(r):[];}catch(e){STORAGE_OK=false;return [];} }
+function writeHist(arr){ try{localStorage.setItem(HKEY,JSON.stringify(arr));return true;}catch(e){STORAGE_OK=false;return false;} }
+function saveSnapshot(snap){
+  let h=loadHist();
+  h=h.filter(s=>s.key!==snap.key);     // 同じ期間は置き換え
+  h.push(snap);
+  h.sort((a,b)=>(a.last||"").localeCompare(b.last||""));
+  writeHist(h);
+  return h;
+}
+
+/* ---------- file intake ---------- */
+const drop=$("#drop"),file=$("#file"),err=$("#err"),impfile=$("#impfile");
+drop.onclick=()=>file.click();
+drop.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();file.click();}};
+["dragenter","dragover"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add("over");}));
+["dragleave","drop"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove("over");}));
+drop.addEventListener("drop",e=>{const f=e.dataTransfer.files[0];if(f)read(f);});
+file.onchange=e=>{const f=e.target.files[0];if(f)read(f);};
+function showErr(m){err.textContent=m;err.style.display="block";}
+function read(f){
+  err.style.display="none";
+  const r=new FileReader();
+  r.onload=()=>{try{
+    const buf=r.result;
+    let text=new TextDecoder("utf-8",{fatal:false}).decode(buf);
+    if(!/粗利益|注文日|商品名/.test(text)){try{text=new TextDecoder("shift_jis").decode(buf);}catch(_){}}
+    const rows=parseCSV(text);
+    if(!rows.length){showErr("中身が読み取れませんでした。プライスターの売れたものリストCSVか確認してください。");return;}
+    build(rows);
+  }catch(ex){showErr("読み込みエラー: "+ex.message);}};
+  r.onerror=()=>showErr("ファイルを開けませんでした。");
+  r.readAsArrayBuffer(f);
+}
+
+/* ---------- CSV parse ---------- */
+function parseCSV(text){
+  text=text.replace(/^\uFEFF/,"");
+  const out=[];let row=[],field="",q=false;
+  for(let i=0;i<text.length;i++){const c=text[i];
+    if(q){if(c==='"'){if(text[i+1]==='"'){field+='"';i++;}else q=false;}else field+=c;}
+    else{if(c==='"')q=true;else if(c===","){row.push(field);field="";}
+      else if(c==="\n"){row.push(field);out.push(row);row=[];field="";}
+      else if(c==="\r"){}else field+=c;}}
+  if(field.length||row.length){row.push(field);out.push(row);}
+  if(!out.length)return [];
+  const head=out[0].map(h=>h.trim());
+  return out.slice(1).filter(r=>r.length>1&&r.some(x=>x!=="")).map(r=>{const o={};head.forEach((h,i)=>o[h]=(r[i]??"").trim());return o;});
+}
+const N=v=>{if(v==null)return NaN;const x=parseFloat(String(v).replace(/[,¥\s円]/g,""));return isNaN(x)?NaN:x;};
+function col(o,names){for(const n of names){if(n in o)return o[n];}return "";}
+function monthSpan(a,b){if(!a||!b)return 1;const pa=a.split("-"),pb=b.split("-");if(pa.length<2||pb.length<2)return 1;
+  const m=(+pb[0]-+pa[0])*12+(+pb[1]-+pa[1]);const days=(+(pb[2]||1)-+(pa[2]||1))/30;return Math.max(0.5,m+days);}
+
+/* ---------- compute ---------- */
+function build(rows){
+  const recs=rows.map(o=>{
+    const qty=N(col(o,["売れた個数"]))||0;
+    const price=[N(col(o,["単価"])),N(col(o,["出品価格"])),N(col(o,["販売価格"]))].find(v=>!isNaN(v)&&v>0)||0;
+    const ch=col(o,["配送経路"]);
+    return {date:col(o,["注文日"]).slice(0,10),name:col(o,["商品名"])||"(名称なし)",
+      asin:col(o,["ASIN"])||col(o,["SKU"])||col(o,["商品名"]),
+      ch:ch.indexOf("FBA")>=0?"FBA":(ch.indexOf("マケプレ")>=0?"マケプレ":"自己発送"),
+      profit:N(col(o,["粗利益"]))||0,qty,price,rev:price*Math.max(qty,1),
+      fee:N(col(o,["Amazon手数料"]))||0,
+      cost:N(col(o,["仕入れ価格"]))||0,
+      listed:col(o,["出品情報作成日"]).slice(0,10),
+      refund:(N(col(o,["返金総額"]))||0)+(N(col(o,["払い戻し手数料"]))||0)+(N(col(o,["返金手数料"]))||0)};
+  }).filter(r=>!isNaN(r.profit));
+  if(!recs.length){showErr("利益データ（粗利益列）が見つかりませんでした。");return;}
+
+  const totalProfit=recs.reduce((s,r)=>s+r.profit,0);
+  const totalQty=recs.reduce((s,r)=>s+r.qty,0);
+  const losers=recs.filter(r=>r.profit<0);
+  const dates=recs.map(r=>r.date).filter(Boolean).sort();
+  const first=dates[0]||"",last=dates[dates.length-1]||"";
+  const months=monthSpan(first,last);
+  const perMonth=months>0?totalProfit/months:totalProfit;
+  const margins=recs.filter(r=>r.rev>0).map(r=>r.profit/r.rev*100).sort((a,b)=>a-b);
+  const medMargin=margins.length?margins[Math.floor(margins.length/2)]:0;
+
+  const map=new Map();
+  recs.forEach(r=>{let g=map.get(r.asin);if(!g){g={asin:r.asin,name:r.name,profit:0,qty:0,orders:0,rev:0,ch:r.ch,months:new Set()};map.set(r.asin,g);}
+    g.profit+=r.profit;g.qty+=r.qty;g.orders++;g.rev+=r.rev;if(r.date)g.months.add(r.date.slice(0,7));});
+  const prods=[...map.values()];
+  prods.forEach(p=>{p.margin=p.rev>0?p.profit/p.rev*100:0;p.perUnit=p.qty>0?p.profit/p.qty:p.profit;p.monthsCount=p.months.size;p.repeat=p.orders>=3;});
+  prods.sort((a,b)=>b.profit-a.profit);
+
+  const posTotal=prods.filter(p=>p.profit>0).reduce((s,p)=>s+p.profit,0);
+  let cum=0,heroCount=0;
+  prods.forEach(p=>{if(p.profit>0){cum+=p.profit;if(cum<=posTotal*0.8)heroCount++;}});
+  heroCount=Math.max(1,heroCount);
+  const heroSet=new Set(prods.slice(0,heroCount).map(p=>p.asin));
+  const top20=Math.max(1,Math.round(prods.length*0.2));
+  const top20Share=posTotal>0?prods.slice(0,top20).reduce((s,p)=>s+Math.max(p.profit,0),0)/posTotal*100:0;
+  const heroQtys=prods.slice(0,Math.min(10,prods.length)).map(p=>p.qty).sort((a,b)=>a-b);
+  const heroMedQty=heroQtys.length?heroQtys[Math.floor(heroQtys.length/2)]:0;
+  const marginLed=heroMedQty<30;
+
+  // monthly (within file)
+  const mm=new Map();
+  recs.forEach(r=>{const m=(r.date||"").slice(0,7);if(!m)return;let g=mm.get(m)||{profit:0,qty:0,rev:0,asins:new Set()};
+    g.profit+=r.profit;g.qty+=r.qty;g.rev+=r.rev;g.asins.add(r.asin);mm.set(m,g);});
+  const monthsArr=[...mm.entries()].sort().map(([m,g])=>({m,profit:g.profit,qty:g.qty,margin:g.rev>0?g.profit/g.rev*100:0,prods:g.asins.size}));
+
+  const byCh=new Map();
+  recs.forEach(r=>{let g=byCh.get(r.ch)||{profit:0,orders:0,rev:0};g.profit+=r.profit;g.orders++;g.rev+=r.rev;byCh.set(r.ch,g);});
+
+  // snapshot + history
+  const snap={key:first+"_"+last,first,last,savedAt:new Date().toISOString(),
+    k:{tp:totalProfit,pm:perMonth,tq:totalQty,pc:prods.length,mm:medMargin,loss:losers.length},
+    top:prods.slice(0,80).map(p=>({a:p.asin,n:p.name,p:p.profit,q:p.qty,m:p.margin}))};
+  const hist=saveSnapshot(snap);
+
+  render({totalProfit,perMonth,totalQty,prodCount:prods.length,medMargin,losers,first,last,months,
+    prods,heroSet,heroCount,top20,top20Share,marginLed,heroMedQty,monthsArr,byCh,recs,snap,hist});
+}
+
+/* ---------- render ---------- */
+function render(d){
+  const prev=d.hist.filter(s=>s.key!==d.snap.key);
+  const prevSnap=prev.length?prev[prev.length-1]:null;
+
+  let h="";
+  const verdictMain=d.marginLed?`あなたの利益は「数」より<b>単価</b>から生まれています`:`あなたの利益は<b>回転（数）</b>が主役です`;
+  h+=`<div class="verdict"><div class="eyebrow">今期の結論</div><h2>${verdictMain}</h2>
+    <p class="period num">${d.first} 〜 ${d.last}（約${d.months.toFixed(1)}ヶ月）・${d.prods.length}商品・販売${d.totalQty.toLocaleString()}個</p></div>`;
+
+  h+=`<div class="kpis">
+    ${kpi("総粗利益",yen(d.totalProfit),"",false,delta(prevSnap,d.snap,"tp",true))}
+    ${kpi("月あたり粗利",yen(d.perMonth),"",false,delta(prevSnap,d.snap,"pm",true))}
+    ${kpi("利益率の中央値",pct(d.medMargin),"sm",false,delta(prevSnap,d.snap,"mm",false,"pt"))}
+    ${kpi("赤字だった注文",d.losers.length+"件","sm",d.losers.length>0,delta(prevSnap,d.snap,"loss",false,"件",true))}
+  </div>`;
+
+  // comparison panel
+  if(prevSnap){
+    h+=comparePanel(prevSnap,d.snap);
+  }
+
+  // signature scatter
+  h+=`<section><div class="shead"><h3>利益の地図</h3><span class="note">点＝商品 / 大きいほど稼いだ / 右ほど多く売れた</span></div>
+    <p class="lead">${d.marginLed?`稼ぎ頭の販売数は中央値で${Math.round(d.heroMedQty)}個。多く売れる物ではなく、1個あたりがしっかり儲かる物が利益を支えています。`:`稼ぎ頭は販売数の多い商品が中心。回転で稼ぐ型です。`} 金色の点が<b>稼ぎ頭</b>（利益の8割を生む${d.heroCount}商品）。下の<b style="color:var(--clay)">赤い点</b>は赤字です。</p>
+    ${scatter(d)}
+    <div class="legend"><span><i style="background:var(--brass)"></i>稼ぎ頭</span><span><i style="background:var(--ink-faint)"></i>その他</span><span><i style="background:var(--clay)"></i>赤字</span></div></section>`;
+
+  // hero table with repeat flag
+  h+=`<section><div class="shead"><h3>稼ぎ頭ランキング</h3><span class="note">上位${d.top20}商品（全体の20%）で粗利の<b style="color:var(--brass-deep)">${Math.round(d.top20Share)}%</b></span></div>
+    <p class="lead">この顔ぶれが「勝ちパターン」。<span class="pill rep">リピート</span>は複数回売れた＝再現性のある商品。<b>次の仕入れはここに近いものを狙う</b>のが近道です。</p>
+    <div style="overflow-x:auto">${prodTable(d.prods.slice(0,12))}</div></section>`;
+
+  // next-sourcing advice (derived from her own winners)
+  h+=sourcingSection(d);
+
+  // within-file monthly trend
+  h+=`<section><div class="shead"><h3>月ごとの推移（このファイル内）</h3><span class="note">1枚のCSVから月次の変化</span></div>
+    ${monthlyTrend(d.monthsArr)}</section>`;
+
+  // month-end forecast
+  h+=forecastSection(d);
+
+  // channel
+  h+=`<section><div class="shead"><h3>発送方法ごと</h3><span class="note">FBM=自己発送</span></div>${channelBars(d.byCh)}</section>`;
+
+  // loss cause breakdown
+  h+=lossBreakdown(d);
+
+  // capital turnover speed
+  h+=turnoverSection(d);
+
+  // watch
+  const watch=d.prods.filter(p=>p.profit<0).sort((a,b)=>a.profit-b.profit).slice(0,8);
+  if(watch.length){h+=`<section><div class="shead"><h3>要注意：赤字になった商品</h3><span class="note">${d.losers.length}件の赤字注文</span></div>
+    <p class="lead">返品・価格競争・手数料負けの可能性。仕入れ前の見極めか、撤退の候補です。</p>
+    <div style="overflow-x:auto">${prodTable(watch)}</div></section>`;}
+
+  // history across uploads
+  h+=historySection(d.hist,d.snap);
+
+  $("#report").innerHTML=h;
+  $("#report").style.display="block";
+  $("#foot").style.display="block";
+  $("#drop").querySelector(".big").textContent="次の月のCSVを読み込む";
+  $("#drop").querySelector(".small").textContent="読み込むたびに下の履歴へ追加されます";
+  bindHistoryButtons();
+}
+
+function delta(prev,cur,key,money,unit,invert){
+  if(!prev)return "";
+  const a=prev.k[key],b=cur.k[key];
+  if(a==null||b==null)return "";
+  const diff=b-a; if(Math.abs(diff)<1e-9)return `<div class="d flat">前回比 ±0</div>`;
+  let good=diff>0; if(invert)good=diff<0;
+  const cls=good?"up":"down"; const arrow=diff>0?"▲":"▼";
+  let val;
+  if(money)val=yenShort(Math.abs(diff));
+  else if(unit==="pt")val=Math.abs(diff).toFixed(1)+"pt";
+  else val=Math.abs(diff).toLocaleString()+(unit||"");
+  return `<div class="d ${cls}">前回比 ${arrow}${val}</div>`;
+}
+function kpi(k,v,cls,alert,deltaHtml){return `<div class="kpi${alert?' alert':''}"><div class="k">${k}</div><div class="v ${cls||''}">${v}</div>${deltaHtml||''}</div>`;}
+
+function comparePanel(prev,cur){
+  const pm=new Map(prev.top.map(t=>[t.a,t]));
+  const cm=new Map(cur.top.map(t=>[t.a,t]));
+  const risers=[],newbies=[],fallers=[];
+  cur.top.forEach(t=>{const o=pm.get(t.a);if(!o)newbies.push(t);else if(t.p-o.p>0)risers.push({...t,diff:t.p-o.p});});
+  prev.top.forEach(t=>{if(!cm.has(t.a))fallers.push(t);});
+  risers.sort((a,b)=>b.diff-a.diff);newbies.sort((a,b)=>b.p-a.p);fallers.sort((a,b)=>b.p-a.p);
+  const row=(t,extra)=>`<div class="item"><span>${esc(t.n).slice(0,26)}</span><span class="num pos">${extra||yenShort(t.p)}</span></div>`;
+  if(!risers.length&&!newbies.length&&!fallers.length)return "";
+  return `<section><div class="shead"><h3>前回からの変化</h3><span class="note">${prev.last} → ${cur.last}</span></div>
+    <div class="chg">
+      <div class="box"><h4>新しく稼ぎ頭入り</h4>${newbies.slice(0,5).map(t=>row(t)).join("")||'<div class="mini">なし</div>'}</div>
+      <div class="box"><h4>伸びた商品</h4>${risers.slice(0,5).map(t=>row(t,"+"+yenShort(t.diff))).join("")||'<div class="mini">なし</div>'}</div>
+      <div class="box"><h4>姿を消した商品</h4>${fallers.slice(0,5).map(t=>`<div class="item"><span>${esc(t.n).slice(0,26)}</span><span class="num flat">—</span></div>`).join("")||'<div class="mini">なし</div>'}</div>
+    </div></section>`;
+}
+
+function prodTable(list){
+  let r=`<table><thead><tr><th style="text-align:left">#</th><th class="name">商品</th><th>発送</th><th>販売数</th><th>粗利合計</th><th>利益率</th></tr></thead><tbody>`;
+  list.forEach((p,i)=>{
+    const cls=p.ch==="FBA"?"fba":(p.ch==="マケプレ"?"mp":"fbm");
+    const chl=p.ch==="自己発送"?"自己":(p.ch==="マケプレ"?"マケプレ":"FBA");
+    const rep=p.repeat?`<span class="pill rep">リピート</span>`:"";
+    r+=`<tr><td class="rank" style="text-align:left">${i+1}</td>
+      <td class="name">${esc(p.name).slice(0,42)}${rep}</td>
+      <td><span class="pill ${cls}">${chl}</span></td>
+      <td class="num">${p.qty.toLocaleString()}</td>
+      <td class="num ${p.profit<0?'neg':'pos'}">${yen(p.profit)}</td>
+      <td class="num">${pct(p.margin)}</td></tr>`;});
+  return r+`</tbody></table>`;
+}
+
+function monthlyTrend(arr){
+  if(!arr.length)return `<p class="mini">月次データなし</p>`;
+  const max=Math.max(...arr.map(a=>a.profit),1);
+  let bars=arr.map(a=>{const w=Math.max(2,a.profit/max*100);
+    return `<div class="barrow"><span class="lbl">${a.m.slice(5)}月</span>
+      <span class="track"><span class="fill" style="width:${w}%"></span></span>
+      <span class="amt">${yen(a.profit)}</span></div>
+      <div class="mini" style="margin:-4px 0 8px 76px">${a.qty}個・利益率${a.margin.toFixed(0)}%・${a.prods}商品</div>`;}).join("");
+  return bars;
+}
+
+function channelBars(byCh){
+  const order=["自己発送","FBA","マケプレ"];
+  const entries=order.filter(k=>byCh.has(k)).map(k=>[k,byCh.get(k)]);
+  const max=Math.max(...entries.map(e=>e[1].profit),1);
+  const label={"自己発送":"自己発送(FBM)","FBA":"FBA","マケプレ":"マケプレ"};
+  return entries.map(([k,g])=>{const w=Math.max(2,g.profit/max*100);const mg=g.rev>0?g.profit/g.rev*100:0;
+    return `<div class="barrow"><span class="lbl">${label[k]}</span>
+      <span class="track"><span class="fill" style="width:${w}%;background:${k==='FBA'?'var(--brass)':'var(--steel)'}"></span></span>
+      <span class="amt">${yen(g.profit)}</span></div>
+      <div class="mini" style="margin:-4px 0 6px 76px">${g.orders}件・利益率${mg.toFixed(0)}%</div>`;}).join("");
+}
+
+function historySection(hist,cur){
+  const max=Math.max(...hist.map(s=>s.k.tp),1);
+  const bars=hist.map(s=>{const w=Math.max(2,s.k.tp/max*100);const isCur=s.key===cur.key;
+    return `<div class="barrow"><span class="lbl">${(s.last||"").slice(2,7)}</span>
+      <span class="track"><span class="fill" style="width:${w}%;background:${isCur?'var(--brass)':'var(--steel)'}"></span></span>
+      <span class="amt">${yenShort(s.k.tp)}</span></div>`;}).join("");
+  const note=STORAGE_OK?`${hist.length}件の記録（このブラウザに保存）`:`保存できない環境です（この画面では履歴は残りません。書き出しで保存を）`;
+  return `<section><div class="shead"><h3>読み込んだ期間の履歴</h3><span class="note">${note}</span></div>
+    <p class="lead">CSVを読み込むたびにここへ蓄積されます。機種変や別PCに移すときは<b>書き出す</b>でJSONを保存→新しい端末で<b>読み込む</b>。</p>
+    ${bars}
+    <div class="ctrls">
+      <button id="hExport">履歴を書き出す（JSON）</button>
+      <button id="hImport">履歴を読み込む（JSON）</button>
+      <button id="hClear" class="danger">履歴を全消去</button>
+    </div></section>`;
+}
+function bindHistoryButtons(){
+  const e=$("#hExport"),i=$("#hImport"),c=$("#hClear");
+  if(e)e.onclick=()=>{const blob=new Blob([JSON.stringify(loadHist(),null,2)],{type:"application/json"});
+    const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="利益の通信簿_履歴.json";a.click();};
+  if(i)i.onclick=()=>impfile.click();
+  if(c)c.onclick=()=>{if(confirm("保存した履歴をすべて消します。よろしいですか？")){writeHist([]);location.reload();}};
+}
+impfile.onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();
+  r.onload=()=>{try{const arr=JSON.parse(r.result);if(!Array.isArray(arr))throw 0;
+    let cur=loadHist();const seen=new Set(cur.map(s=>s.key));arr.forEach(s=>{if(s&&s.key&&!seen.has(s.key)){cur.push(s);seen.add(s.key);}});
+    cur.sort((a,b)=>(a.last||"").localeCompare(b.last||""));writeHist(cur);alert("履歴を読み込みました。");location.reload();
+  }catch(_){alert("JSONを読み込めませんでした。");}};r.readAsText(f);};
+
+/* ---------- next-sourcing advice ---------- */
+function quantile(arr,q){if(!arr.length)return 0;const s=[...arr].sort((a,b)=>a-b);const i=(s.length-1)*q;const lo=Math.floor(i),hi=Math.ceil(i);return lo===hi?s[lo]:s[lo]+(s[hi]-s[lo])*(i-lo);}
+function niceRound(n){if(n<=0)return 0;if(n<1000)return Math.round(n/100)*100;if(n<10000)return Math.round(n/500)*500;if(n<100000)return Math.round(n/1000)*1000;return Math.round(n/10000)*10000;}
+function sourcingSection(d){
+  // 勝ち筋サンプル＝稼ぎ頭のうち、黒字・単発でない（複数売れた/リピート）商品
+  const winners=d.prods.filter(p=>p.profit>0 && d.heroSet.has(p.asin) && (p.qty>=2||p.repeat));
+  if(winners.length<3){
+    return `<section><div class="shead"><h3>次の仕入れ提案</h3></div>
+      <p class="lead">再現性のある勝ち筋を出すには、もう少しデータ（複数回売れた商品）が必要です。何ヶ月か読み込むと、ここに「狙うべき条件」が出ます。</p></section>`;
+  }
+  const unitPrices=winners.map(p=>p.qty>0?p.rev/p.qty:p.price).filter(v=>v>0);
+  const pLo=niceRound(quantile(unitPrices,0.25)), pHi=niceRound(quantile(unitPrices,0.75));
+  const marginFloor=Math.max(0,Math.round(quantile(winners.map(p=>p.margin),0.25)));
+  const repeatShare=Math.round(winners.filter(p=>p.repeat).length/winners.length*100);
+  const fbaShare=Math.round(winners.filter(p=>p.ch==="FBA").length/winners.length*100);
+  // 避けるべき：単発×薄利の中央利益率、赤字数
+  const oneOff=d.prods.filter(p=>p.orders===1&&p.profit>0);
+  const oneOffMedMargin=oneOff.length?Math.round(quantile(oneOff.map(p=>p.margin),0.5)):0;
+  const lossCount=d.prods.filter(p=>p.profit<0).length;
+
+  return `<section><div class="shead"><h3>次の仕入れ提案</h3><span class="note">あなたの勝ち筋${winners.length}商品から逆算</span></div>
+    <p class="lead">過去に実際に稼げた商品の共通項です。リサーチで迷ったら、この条件に近いものを優先してください。</p>
+    <div class="chg" style="grid-template-columns:1fr">
+      <div class="box" style="background:var(--brass-wash)">
+        <h4 style="color:var(--brass-deep)">狙うべき条件</h4>
+        <div class="item"><span>価格帯（1個あたり）</span><span class="num" style="font-weight:700">¥${pLo.toLocaleString()} 〜 ¥${pHi.toLocaleString()}</span></div>
+        <div class="item"><span>利益率の下限めやす</span><span class="num" style="font-weight:700">${marginFloor}% 以上</span></div>
+        <div class="item"><span>リピート性（繰り返し売れる物）</span><span class="num" style="font-weight:700">勝ち筋の${repeatShare}%がリピート品</span></div>
+        ${fbaShare>=40?`<div class="item"><span>発送</span><span class="num" style="font-weight:700">FBA比率 ${fbaShare}%</span></div>`:""}
+      </div>
+      <div class="box">
+        <h4 style="color:var(--clay)">避けたい条件</h4>
+        <div class="item"><span>単発・薄利</span><span class="num flat">1回きりの商品は利益率中央${oneOffMedMargin}%どまり</span></div>
+        <div class="item"><span>赤字ゾーン</span><span class="num neg">今期 ${lossCount}商品が赤字</span></div>
+      </div>
+    </div>
+    <p class="mini" style="margin-top:10px">※価格帯・利益率は実績の中央レンジ（25〜75%）。盛らず、過去に本当に回った範囲だけを出しています。</p>
+  </section>`;
+}
+
+/* ---------- loss cause breakdown ---------- */
+function lossBreakdown(d){
+  const losses=d.recs.filter(r=>r.profit<0);
+  if(!losses.length){
+    return `<section><div class="shead"><h3>赤字の原因</h3></div>
+      <p class="lead">今期は赤字の注文がありませんでした。きれいな仕入れができています。</p></section>`;
+  }
+  const cats={ret:{n:0,loss:0},fee:{n:0,loss:0},cut:{n:0,loss:0}};
+  losses.forEach(r=>{
+    let k;
+    if(r.refund>0) k="ret";
+    else if(r.price>0&&r.cost>0&&r.price<r.cost) k="cut";
+    else k="fee";
+    cats[k].n++; cats[k].loss+=r.profit;
+  });
+  const totalLoss=losses.reduce((s,r)=>s+r.profit,0);
+  const rows=[
+    {key:"ret",label:"返品由来",hint:"返品・返金が発生。商品の状態説明や、返品されやすいジャンルの見直しを。",col:"var(--clay)"},
+    {key:"fee",label:"手数料負け",hint:"仕入れより高く売れたのに、手数料・送料で赤字。低単価品ほど起きやすい＝その価格帯を避ける。",col:"var(--brass-deep)"},
+    {key:"cut",label:"値下げ・仕入れ割れ",hint:"仕入れ値を下回る価格で販売。価格競争に巻き込まれた合図。出品者の少ない商品へ。",col:"var(--steel)"}
+  ].filter(x=>cats[x.key].n>0).sort((a,b)=>cats[a.key].loss-cats[b.key].loss);
+  const top=rows[0];
+  return `<section><div class="shead"><h3>赤字の原因</h3><span class="note">${losses.length}件・損失合計 ${yen(Math.abs(totalLoss))}</span></div>
+    <p class="lead">赤字を3タイプに自動仕分けしました。一番の出血源は<b style="color:${top.col}">${top.label}</b>。原因ごとに打ち手が変わります。</p>
+    ${rows.map(x=>{
+      const c=cats[x.key]; const share=Math.abs(c.loss)/Math.abs(totalLoss)*100;
+      return `<div style="margin-bottom:14px">
+        <div class="barrow"><span class="lbl">${x.label}</span>
+          <span class="track"><span class="fill" style="width:${Math.max(3,share)}%;background:${x.col}"></span></span>
+          <span class="amt neg">${yen(c.loss)}</span></div>
+        <div class="mini" style="margin:-2px 0 0 76px">${c.n}件（損失の${Math.round(share)}%）— ${x.hint}</div>
+      </div>`;
+    }).join("")}
+    <p class="mini" style="margin-top:6px">※仕分けは返金の有無・仕入れ値と販売単価の比較で自動判定。手数料負けと値下げの境目はおおよそです。</p>
+  </section>`;
+}
+
+/* ---------- capital turnover speed ---------- */
+function daysBetween(a,b){ // a=listed, b=order (YYYY-MM-DD)
+  if(!a||!b)return null;
+  const da=new Date(a+"T00:00:00"), db=new Date(b+"T00:00:00");
+  if(isNaN(da)||isNaN(db))return null;
+  const d=Math.round((db-da)/86400000);
+  return d>=0?d:null;
+}
+function turnoverSection(d){
+  // 投下資金規模（このCSVの売れた分）
+  const buyTotal=d.recs.reduce((s,r)=>s+(r.cost*Math.max(r.qty,1)),0);
+  const back=d.recs.reduce((s,r)=>s+r.rev,0);
+  const prof=d.recs.reduce((s,r)=>s+r.profit,0);
+  const roi=buyTotal>0?prof/buyTotal*100:0;
+
+  // 出品から販売までの日数
+  const days=d.recs.map(r=>daysBetween(r.listed,r.date)).filter(v=>v!=null);
+  const hasDays=days.length>=Math.max(5,d.recs.length*0.3);
+  let distHtml="";
+  if(hasDays){
+    const med=quantile(days,0.5);
+    const buckets=[
+      {label:"速い（〜7日）",test:x=>x<=7,col:"var(--sage)"},
+      {label:"普通（8〜30日）",test:x=>x>7&&x<=30,col:"var(--steel)"},
+      {label:"やや寝かせ（31〜90日）",test:x=>x>30&&x<=90,col:"var(--brass)"},
+      {label:"寝かせ（90日超）",test:x=>x>90,col:"var(--clay)"}
+    ].map(b=>({...b,n:days.filter(b.test).length}));
+    const max=Math.max(...buckets.map(b=>b.n),1);
+    distHtml=`<p class="lead">出品してから売れるまでの日数の分布。中央値は<b>${Math.round(med)}日</b>。右側（寝かせ）が多いほど、資金が在庫に縛られています。</p>`+
+      buckets.map(b=>`<div class="barrow"><span class="lbl" style="font-size:11px">${b.label.split("（")[0]}</span>
+        <span class="track"><span class="fill" style="width:${Math.max(2,b.n/max*100)}%;background:${b.col}"></span></span>
+        <span class="amt">${b.n}件</span></div>`).join("")+
+      `<p class="mini" style="margin-top:6px">※「出品情報作成日→注文日」で計算。繰り返し売れる商品は最初の出品日からの日数になるため、長めに出ることがあります。</p>`;
+  }else{
+    distHtml=`<p class="lead">出品情報作成日のデータが足りず、回転日数は出せませんでした。下の資金規模だけ表示します。</p>`;
+  }
+
+  // 寝かせ注意：出品が古い×利益が薄い商品（ASIN集約）
+  let slowHtml="";
+  if(hasDays){
+    const agg=new Map();
+    d.recs.forEach(r=>{const dd=daysBetween(r.listed,r.date);if(dd==null)return;
+      let g=agg.get(r.asin)||{name:r.name,days:[],profit:0,qty:0};
+      g.days.push(dd);g.profit+=r.profit;g.qty+=r.qty;agg.set(r.asin,g);});
+    const slow=[...agg.values()].map(g=>({name:g.name,med:quantile(g.days,0.5),profit:g.profit,qty:g.qty}))
+      .filter(g=>g.med>60).sort((a,b)=>b.med-a.med).slice(0,6);
+    if(slow.length){
+      slowHtml=`<div style="margin-top:8px"><div class="mini" style="font-weight:700;color:var(--ink-soft);margin-bottom:4px">寝かせ注意（出品から60日超で動いた商品）</div>`+
+        slow.map(g=>`<div class="item" style="font-size:13px"><span>${esc(g.name).slice(0,28)}</span><span class="num flat">${Math.round(g.med)}日・${yenShort(g.profit)}</span></div>`).join("")+
+        `<p class="mini" style="margin-top:4px">資金が長く縛られた商品。次は数を絞るか、より回転の速い物を優先。</p></div>`;
+    }
+  }
+
+  return `<section><div class="shead"><h3>資金の回転スピード</h3><span class="note">売れた分の投下資金と回収</span></div>
+    <div class="chg" style="grid-template-columns:repeat(3,1fr)">
+      <div class="box"><h4>仕入れに投じた額</h4><div class="num" style="font-size:19px;font-weight:700">${yen(buyTotal)}</div><div class="mini">売れた商品の仕入れ合計</div></div>
+      <div class="box"><h4>回収（売上）</h4><div class="num" style="font-size:19px;font-weight:700">${yen(back)}</div><div class="mini">うち粗利 ${yen(prof)}</div></div>
+      <div class="box" style="background:var(--brass-wash)"><h4 style="color:var(--brass-deep)">資金あたり利益</h4><div class="num" style="font-size:19px;font-weight:700;color:var(--brass-deep)">${roi.toFixed(0)}%</div><div class="mini">仕入れ¥100→粗利¥${Math.round(roi)}</div></div>
+    </div>
+    <div style="margin-top:16px">${distHtml}${slowHtml}</div>
+  </section>`;
+}
+
+/* ---------- month-end forecast ---------- */
+function forecastSection(d){
+  if(!d.monthsArr.length||!d.last)return "";
+  const curKey=d.last.slice(0,7);
+  const cur=d.monthsArr.find(m=>m.m===curKey);
+  if(!cur)return "";
+  const y=+d.last.slice(0,4), mo=+d.last.slice(5,7), elapsed=+d.last.slice(8,10);
+  const daysInMonth=new Date(y,mo,0).getDate();
+  // 直近の確定月（進行中の前の月）
+  const idx=d.monthsArr.findIndex(m=>m.m===curKey);
+  const prev=idx>0?d.monthsArr[idx-1]:null;
+
+  // 月が確定済み（末日まで）なら予測不要
+  if(elapsed>=daysInMonth-1){
+    return `<section><div class="shead"><h3>今月の着地</h3><span class="note">${curKey}</span></div>
+      <p class="lead">最新月（${mo}月）はほぼ月末まで揃っているので、これがほぼ確定値です。粗利 <b>${yen(cur.profit)}</b>。</p></section>`;
+  }
+  if(elapsed<3){
+    return `<section><div class="shead"><h3>今月の着地予測</h3><span class="note">${curKey}・${elapsed}日経過</span></div>
+      <p class="lead">${mo}月はまだ${elapsed}日分のデータしかなく、予測がぶれます。数日たってから読み込むと精度が上がります。現時点の粗利は ${yen(cur.profit)}。</p></section>`;
+  }
+
+  const factor=daysInMonth/elapsed;
+  const projProfit=cur.profit*factor;
+  const projQty=Math.round(cur.qty*factor);
+  const pace=projProfit/daysInMonth; // 1日あたり
+  // トレンド判定（確定前月比）
+  let trend="";
+  if(prev){
+    const diff=projProfit-prev.profit, r=prev.profit!==0?diff/Math.abs(prev.profit)*100:0;
+    if(Math.abs(r)>=5){
+      const up=diff>0;
+      trend=`<div class="d ${up?'up':'down'}" style="font-size:13px;margin-top:8px">前月（${yen(prev.profit)}）より ${up?'▲':'▼'}${Math.abs(r).toFixed(0)}% のペース</div>`;
+    }else{
+      trend=`<div class="d flat" style="font-size:13px;margin-top:8px">前月（${yen(prev.profit)}）とほぼ同ペース</div>`;
+    }
+  }
+  const barCur=Math.max(3,cur.profit/projProfit*100);
+  return `<section><div class="shead"><h3>今月の着地予測</h3><span class="note">${curKey}・${elapsed}/${daysInMonth}日経過</span></div>
+    <p class="lead">${mo}月は現在 ${elapsed}日経過で粗利 <b>${yen(cur.profit)}</b>。このペースが続けば月末は——</p>
+    <div class="chg" style="grid-template-columns:1fr 1fr">
+      <div class="box" style="background:var(--brass-wash)"><h4 style="color:var(--brass-deep)">月末の粗利（予測）</h4>
+        <div class="num" style="font-size:24px;font-weight:700;color:var(--brass-deep)">${yen(projProfit)}</div>
+        <div class="mini">販売 約${projQty.toLocaleString()}個・1日あたり ${yen(pace)}</div>${trend}</div>
+      <div class="box"><h4>進捗</h4>
+        <div class="barrow" style="grid-template-columns:1fr 60px"><span class="track"><span class="fill" style="width:${barCur}%"></span></span><span class="amt">${Math.round(elapsed/daysInMonth*100)}%</span></div>
+        <div class="mini">現在 ${yen(cur.profit)} ／ 予測 ${yen(projProfit)}</div></div>
+    </div>
+    <p class="mini" style="margin-top:8px">※経過日数で単純按分した予測です。月末の駆け込みやセールは織り込んでいません。</p>
+  </section>`;
+}
+
+/* ---------- scatter ---------- */
+function scatter(d){
+  const W=900,H=420,pad={l:54,r:24,t:18,b:46},pw=W-pad.l-pad.r,ph=H-pad.t-pad.b;
+  const pts=d.prods.filter(p=>p.rev>0||p.profit!==0);
+  const qs=pts.map(p=>p.qty).sort((a,b)=>a-b);const xMax=Math.max(5,qs[Math.floor(qs.length*0.95)]||5);
+  const ms=pts.map(p=>p.margin).sort((a,b)=>a-b);
+  const yTop=Math.max(20,Math.ceil((ms[Math.floor(ms.length*0.95)]||30)/10)*10);
+  const yBot=Math.min(-5,Math.floor((ms[0]||0)/10)*10);
+  const X=q=>pad.l+Math.min(q,xMax)/xMax*pw;
+  const Y=m=>pad.t+(yTop-Math.max(Math.min(m,yTop),yBot))/(yTop-yBot)*ph;
+  const maxP=Math.max(...pts.map(p=>Math.abs(p.profit)),1);const R=pr=>3+Math.sqrt(Math.abs(pr)/maxP)*20;
+  let g="";
+  for(let m=yBot;m<=yTop;m+=10){const y=Y(m);
+    g+=`<line x1="${pad.l}" y1="${y}" x2="${W-pad.r}" y2="${y}" stroke="${m===0?'#C9CFD6':'#EEF1F5'}" stroke-width="${m===0?1.4:1}"/>`;
+    g+=`<text x="${pad.l-8}" y="${y+4}" text-anchor="end" font-size="11" fill="#8A93A3">${m}%</text>`;}
+  [0,.25,.5,.75,1].forEach(t=>{const q=Math.round(xMax*t),x=X(q);
+    g+=`<text x="${x}" y="${H-pad.b+22}" text-anchor="middle" font-size="11" fill="#8A93A3">${q}${t===1?'+':''}</text>`;});
+  g+=`<text x="${pad.l+pw/2}" y="${H-6}" text-anchor="middle" font-size="11.5" fill="#515B6E">販売数（多く売れた →）</text>`;
+  g+=`<text transform="translate(15,${pad.t+ph/2}) rotate(-90)" text-anchor="middle" font-size="11.5" fill="#515B6E">利益率（高い ↑）</text>`;
+  pts.sort((a,b)=>Math.abs(a.profit)-Math.abs(b.profit));
+  pts.forEach(p=>{const x=X(p.qty),y=Y(p.margin),r=R(p.profit);
+    let fill="#8A93A3",op=.38,stroke="none";
+    if(p.profit<0){fill="#B0463A";op=.55;}else if(d.heroSet.has(p.asin)){fill="#BE8A2C";op=.78;stroke="#876214";}
+    g+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="${fill}" fill-opacity="${op}" stroke="${stroke}" stroke-width="1"><title>${esc(p.name)}｜${p.qty}個｜${yen(p.profit)}｜${p.margin.toFixed(0)}%</title></circle>`;});
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="販売数と利益率の散布図" style="display:block">${g}</svg>`;
+}
+</script>
+</body>
+</html>
